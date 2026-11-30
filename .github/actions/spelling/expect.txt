@@ -13,11 +13,11 @@ graphql
 javaagent
 jmx
 jqlang
+mjs
 netrc
 OLDIFS
 openai
 pathlib
-scalafmt
 scalasbt
 scoverage
 temurin
