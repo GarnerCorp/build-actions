@@ -102,7 +102,7 @@ runs:
 
     - name: Expose GitHub Actions runtime for buildx cache
       if: ${{ inputs.cache == 'true' && ! env.ACT }}
-      uses: crazy-max/ghaction-github-runtime@v3
+      uses: $/expose-github-runtime
 
     - name: Build and Push Image
       id: build-and-push-image

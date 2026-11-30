@@ -8,7 +8,6 @@ cred
 ENAMETOOLONG
 garnercorp
 gha
-ghaction
 gpt
 graphql
 javaagent

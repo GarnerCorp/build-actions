@@ -1,0 +1,6 @@
+name: "Expose GitHub Actions Runtime"
+description: "Export GitHub Actions cache runtime environment variables to GITHUB_ENV"
+author: "GarnerCorp"
+runs:
+  using: "node24"
+  main: "index.mjs"
