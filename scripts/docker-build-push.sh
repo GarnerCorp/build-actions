@@ -43,10 +43,12 @@ esac
 
 PUSH_CONTEXT=${REPOSITORY}/${IMAGE}:${RC:-${TAG}${BRANCH}}
 
+USE_CONTAINER_BUILDER=false
 if [ -n "$PLATFORMS" ]; then
   PLATFORM_ARGS="--platform $PLATFORMS"
 
   if [[ "$PLATFORMS" == *,* ]]; then
+    USE_CONTAINER_BUILDER=true
     docker context create multiarch 2> /dev/null || true
 
     if [ "$(uname)" = "Linux" ]; then
@@ -60,6 +62,22 @@ if [ -n "$PLATFORMS" ]; then
   fi
 fi
 
+CACHE_ARGS=()
+if [ "${CACHE:-}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${ACTIONS_RESULTS_URL:-${ACTIONS_CACHE_URL:-}}" ]; then
+  if [ "$USE_CONTAINER_BUILDER" != "true" ]; then
+    echo ::group::Use buildx-cache
+    docker buildx use buildx-cache ||
+      docker buildx create --driver docker-container --use --name buildx-cache
+    echo ::end"group"::
+  fi
+  CACHE_SCOPE_VALUE="${CACHE_SCOPE:-$IMAGE}"
+  CACHE_MODE_VALUE="${CACHE_MODE:-max}"
+  CACHE_ARGS=(
+    --cache-from "type=gha,scope=$CACHE_SCOPE_VALUE"
+    --cache-to "type=gha,scope=$CACHE_SCOPE_VALUE,mode=$CACHE_MODE_VALUE"
+  )
+fi
+
 if [ -n "$BUILD_ARGS" ]; then
   BUILD_ARGS="$(echo $BUILD_ARGS | tr ',' ' ' | xargs -n 1 echo --build-arg)"
 fi
@@ -71,10 +89,17 @@ while IFS= read -r build_secret; do
   fi
 done <<< "${BUILD_SECRETS:-}"
 
-echo $BUILD_ARGS | xargs docker buildx build "${BUILD_SECRET_ARGS[@]}" $PLATFORM_ARGS $BUILD_CONTEXT -t "$PUSH_CONTEXT" -f $BUILD_DIRECTORY/$DOCKERFILE --push
-DIGEST=$(docker inspect --format='{{ index .RepoDigests 0 }}' "$PUSH_CONTEXT" || true)
+METADATA_FILE=$(mktemp)
+trap 'rm -f "$METADATA_FILE"' EXIT
+
+echo $BUILD_ARGS | xargs docker buildx build "${BUILD_SECRET_ARGS[@]}" "${CACHE_ARGS[@]}" --metadata-file "$METADATA_FILE" $PLATFORM_ARGS $BUILD_CONTEXT -t "$PUSH_CONTEXT" -f $BUILD_DIRECTORY/$DOCKERFILE --push
+DIGEST=$(jq -r '.["containerimage.digest"] // empty' "$METADATA_FILE")
+if [ -z "$DIGEST" ]; then
+  DIGEST=$(docker inspect --format='{{ index .RepoDigests 0 }}' "$PUSH_CONTEXT" || true)
+  DIGEST="${DIGEST#*@}"
+fi
 
 (
   echo "image=$PUSH_CONTEXT"
-  echo "digest=${DIGEST#*@}"
+  echo "digest=$DIGEST"
 ) >> $GITHUB_OUTPUT

@@ -2,10 +2,13 @@ accesstoken
 apollographql
 codependent
 codesandbox
+containerimage
 containerregistry
 cred
 ENAMETOOLONG
 garnercorp
+gha
+ghaction
 gpt
 graphql
 javaagent
