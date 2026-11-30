@@ -52,6 +52,18 @@ inputs:
   build-secrets:
     description: "Docker build secrets, one id=...,env=... or id=...,src=... per line"
     required: false
+  cache:
+    description: "Enable GitHub Actions buildx layer cache (true/false)"
+    default: "true"
+    required: false
+  cache-mode:
+    description: "Buildx cache export mode (min or max)"
+    default: "max"
+    required: false
+  cache-scope:
+    description: "Scope for GitHub Actions buildx cache (defaults to image name)"
+    default: ""
+    required: false
 outputs:
   digest:
     description: "Generated image digest"
@@ -88,6 +100,10 @@ runs:
         : Configure docker gcloud credential helpers if they are not already configured
         "$GITHUB_ACTION_PATH/../scripts/gcloud-auth-configure-docker.sh"
 
+    - name: Expose GitHub Actions runtime for buildx cache
+      if: ${{ inputs.cache == 'true' && ! env.ACT }}
+      uses: $/expose-github-runtime
+
     - name: Build and Push Image
       id: build-and-push-image
       shell: bash
@@ -102,6 +118,9 @@ runs:
         BUILD_CONTEXT: ${{ inputs.build-context || inputs.working-directory }}
         BUILD_ARGS: ${{ inputs.build-args }}
         BUILD_SECRETS: ${{ inputs.build-secrets }}
+        CACHE: ${{ inputs.cache }}
+        CACHE_MODE: ${{ inputs.cache-mode }}
+        CACHE_SCOPE: ${{ inputs.cache-scope }}
       run: |
         "$GITHUB_ACTION_PATH/../scripts/docker-build-push.sh" -r "$REPOSITORY" -i "$IMAGE" -t "$TAG" -e "$RC" -p "$PLATFORMS" -d "$WORKING_DIRECTORY" -f "$DOCKERFILE" -c "$BUILD_CONTEXT"
 
