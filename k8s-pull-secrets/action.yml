@@ -1,0 +1,105 @@
+name: "Set up Kubernetes Pull Secrets"
+description: "Create Kubernetes Pull Secrets for Google Artifact Registry and GitHub Container Registry"
+author: "GarnerCorp"
+branding:
+  icon: "lock"
+  color: "blue"
+inputs:
+  images:
+    description: "Image references (space delimited)"
+    default: ""
+    required: true
+  token-file:
+    description: "File containing Google Auth Token (required when images include gcr.io or pkg.dev)"
+    default: ""
+    required: false
+  ghcr-username:
+    description: "GitHub Container Registry username (defaults to github.repository_owner)"
+    default: ""
+    required: false
+  ghcr-token:
+    description: "GitHub Container Registry token (defaults to github.token)"
+    default: ""
+    required: false
+  namespace:
+    description: "Kubernetes namespace for credentials"
+    default: default
+    required: false
+
+outputs:
+  secret-names:
+    description: "List of created secrets"
+    value: ${{ steps.create-secrets.outputs.secrets }}
+  script:
+    description: "Script that will replace `IMAGE_PULL_CONFIG` with the secret associated with a matching `image: REGISTRY`"
+    value: ${{ steps.create-secrets.outputs.script }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Validate inputs
+      if: ${{ !inputs.images }}
+      uses: $/report-missing-inputs
+      with:
+        inputs: ${{ toJSON(inputs) }}
+        action-path: ${{ github.action_path }}
+
+    - name: Create Kubernetes pull secrets
+      id: create-secrets
+      shell: bash
+      env:
+        images: ${{ inputs.images }}
+        token_file: ${{ inputs.token-file }}
+        ghcr_username: ${{ inputs.ghcr-username || github.repository_owner }}
+        ghcr_token: ${{ inputs.ghcr-token || github.token }}
+        namespace: ${{ inputs.namespace }}
+      run: |
+        : Configure Kubernetes secrets
+        secrets=$(mktemp)
+        script=$(mktemp)
+        echo '#!/bin/sh' >> "$script"
+        chmod +x "$script"
+
+        google_registries=$(perl -e '
+          my @images = split /\s+/, $ENV{images};
+          my %repos;
+          for my $image (@images) {
+            $image =~ s</.*><>;
+            next unless $image =~ /\bgcr\.io$|pkg\.dev$/;
+            $repos{$image} = 1;
+          }
+          print join " ", sort keys %repos;
+        ')
+        if [ -n "$google_registries" ]; then
+          if [ -z "$token_file" ] || [ ! -f "$token_file" ]; then
+            echo "::error ::token-file is required for Google registries ($google_registries)"
+            exit 1
+          fi
+          token=$(cat "$token_file")
+          echo "::add-mask::$token"
+          for registry in $google_registries; do
+          (
+            export secret="$(echo "$registry" | tr '.' '-')"
+            kubectl create secret docker-registry "$secret" --docker-server "$registry" -n "$namespace" \
+              --docker-username oauth2accesstoken \
+              --docker-email not@val.id \
+              --docker-password="$token"
+            "$GITHUB_ACTION_PATH/maybe-fill-in-pull-secret.pl" "$registry" "$secret" >> "$script"
+            echo "$secret" >> "$secrets"
+          )
+          done
+        fi
+
+        if echo "$images" | tr ' ' '\n' | grep -q '^ghcr\.io/'; then
+          kubectl create secret docker-registry ghcr-io --docker-server ghcr.io -n "$namespace" \
+            --docker-username "$ghcr_username" \
+            --docker-email not@val.id \
+            --docker-password="$ghcr_token"
+          "$GITHUB_ACTION_PATH/maybe-fill-in-pull-secret.pl" "ghcr.io" "ghcr-io" >> "$script"
+          echo "ghcr-io" >> "$secrets"
+        fi
+
+        (
+          echo "secrets=$(cat "$secrets"|xargs)"
+          echo "script=$script"
+        ) >> "$GITHUB_OUTPUT"
