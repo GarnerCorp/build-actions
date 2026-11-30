@@ -7,7 +7,9 @@ containerregistry
 cred
 ENAMETOOLONG
 garnercorp
+gcr
 gha
+ghcr
 gpt
 graphql
 javaagent
