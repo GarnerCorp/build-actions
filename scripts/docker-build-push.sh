@@ -71,7 +71,7 @@ if [ "${CACHE:-}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${A
     echo ::end"group"::
   fi
   CACHE_SCOPE_VALUE="${CACHE_SCOPE:-$IMAGE}"
-  CACHE_MODE_VALUE="${CACHE_MODE:-max}"
+  CACHE_MODE_VALUE="${CACHE_MODE:-min}"
   CACHE_ARGS=(
     --cache-from "type=gha,scope=$CACHE_SCOPE_VALUE"
     --cache-to "type=gha,scope=$CACHE_SCOPE_VALUE,mode=$CACHE_MODE_VALUE"

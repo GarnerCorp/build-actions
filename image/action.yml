@@ -50,7 +50,7 @@ inputs:
     required: false
   cache-mode:
     description: "Buildx cache export mode (min or max)"
-    default: "max"
+    default: "min"
     required: false
   cache-scope:
     description: "Scope for GitHub Actions buildx cache (defaults to image name)"
