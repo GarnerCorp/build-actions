@@ -45,15 +45,15 @@ inputs:
     description: "Docker build secrets, one id=...,env=... or id=...,src=... per line"
     required: false
   cache:
-    description: "Enable GitHub Actions buildx layer cache (true/false)"
+    description: "Enable buildx layer caching (true/false)"
     default: "true"
     required: false
   cache-mode:
     description: "Buildx cache export mode (min or max)"
-    default: "max"
+    default: "min"
     required: false
   cache-scope:
-    description: "Scope for GitHub Actions buildx cache (defaults to image name)"
+    description: "Scope for buildx layer cache (defaults to image name)"
     default: ""
     required: false
 outputs:
@@ -74,8 +74,16 @@ runs:
         inputs: ${{ toJSON(inputs) }}
         action-path: ${{ github.action_path }}
 
+    - name: Setup Blacksmith Docker Builder
+      id: blacksmith-builder
+      if: ${{ inputs.cache == 'true' && ! env.ACT && startsWith(runner.name, 'blacksmith-') }}
+      uses: useblacksmith/setup-docker-builder@v2
+      with:
+        cache-key: ${{ github.repository }}/${{ inputs.cache-scope || inputs.image-name || inputs.working-directory }}
+        platforms: ${{ inputs.platforms }}
+
     - name: Expose GitHub Actions runtime for buildx cache
-      if: ${{ inputs.cache == 'true' && ! env.ACT }}
+      if: ${{ inputs.cache == 'true' && ! env.ACT && ! startsWith(runner.name, 'blacksmith-') }}
       uses: $/expose-github-runtime
 
     - name: Build and Push Image
@@ -95,6 +103,7 @@ runs:
         CACHE: ${{ inputs.cache }}
         CACHE_MODE: ${{ inputs.cache-mode }}
         CACHE_SCOPE: ${{ inputs.cache-scope }}
+        USE_BLACKSMITH_BUILDER: ${{ steps.blacksmith-builder.outcome == 'success' }}
       run: |
         "$GITHUB_ACTION_PATH/../scripts/docker-build-push.sh" -r "$REPOSITORY" -i "$IMAGE" -t "$TAG" -e "$RC" -p "$PLATFORMS" -d "$WORKING_DIRECTORY" -f "$DOCKERFILE" -c "$BUILD_CONTEXT"
 

@@ -48,22 +48,24 @@ if [ -n "$PLATFORMS" ]; then
   PLATFORM_ARGS="--platform $PLATFORMS"
 
   if [[ "$PLATFORMS" == *,* ]]; then
-    USE_CONTAINER_BUILDER=true
-    docker context create multiarch 2> /dev/null || true
-
     if [ "$(uname)" = "Linux" ]; then
       docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
     fi
 
-    echo ::group::Use buildx-multiarch
-    docker buildx use buildx-multiarch ||
-      docker buildx create --driver docker-container --use multiarch --name buildx-multiarch
-    echo ::end"group"::
+    if [ "${USE_BLACKSMITH_BUILDER:-}" != "true" ]; then
+      USE_CONTAINER_BUILDER=true
+      docker context create multiarch 2> /dev/null || true
+
+      echo ::group::Use buildx-multiarch
+      docker buildx use buildx-multiarch ||
+        docker buildx create --driver docker-container --use multiarch --name buildx-multiarch
+      echo ::end"group"::
+    fi
   fi
 fi
 
 CACHE_ARGS=()
-if [ "${CACHE:-}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${ACTIONS_RESULTS_URL:-${ACTIONS_CACHE_URL:-}}" ]; then
+if [ "${USE_BLACKSMITH_BUILDER:-}" != "true" ] && [ "${CACHE:-}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${ACTIONS_RESULTS_URL:-${ACTIONS_CACHE_URL:-}}" ]; then
   if [ "$USE_CONTAINER_BUILDER" != "true" ]; then
     echo ::group::Use buildx-cache
     docker buildx use buildx-cache ||
@@ -71,7 +73,7 @@ if [ "${CACHE:-}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && [ -n "${A
     echo ::end"group"::
   fi
   CACHE_SCOPE_VALUE="${CACHE_SCOPE:-$IMAGE}"
-  CACHE_MODE_VALUE="${CACHE_MODE:-max}"
+  CACHE_MODE_VALUE="${CACHE_MODE:-min}"
   CACHE_ARGS=(
     --cache-from "type=gha,scope=$CACHE_SCOPE_VALUE"
     --cache-to "type=gha,scope=$CACHE_SCOPE_VALUE,mode=$CACHE_MODE_VALUE"
