@@ -171,8 +171,27 @@ runs:
         COMMIT_LOG: ${{ steps.bump.outputs.commit-log }}
 
     - name: push
-      if: ${{ inputs.push }}
+      id: push
+      if: ${{ inputs.push == 'true' }}
       shell: bash
       run: |
         : Push the version bump commit
-        git push origin HEAD
+        push_status=0
+        push_output=$(LC_ALL=C git push --porcelain origin HEAD) || push_status=$?
+        printf '%s\n' "$push_output"
+        if printf '%s\n' "$push_output" | grep -Eq $'^!\t[^\t]+\t\\[rejected\\] \\((fetch first|non-fast-forward)\\)$'; then
+          echo "behind-origin=true" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$push_status"
+
+    - name: request new version bump
+      if: ${{ failure() && steps.push.outcome == 'failure' && steps.push.outputs.behind-origin == 'true' }}
+      shell: bash
+      run: |
+        : Request a new version bump
+        bash "$GITHUB_ACTION_PATH/request-version-bump.sh"
+      env:
+        VERSION: ${{ steps.bump.outputs.version }}
+        OLD_VERSION: ${{ steps.bump.outputs.old-version }}
+        MAJOR: ${{ inputs.major }}
+        MINOR: ${{ inputs.minor }}
